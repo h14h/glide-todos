@@ -80,7 +80,7 @@ export default function HomeScreen() {
 			await refreshUndotted();
 			await refreshDotted();
 		}
-		setCurrentTaskIndex((prev) => prev + 1);
+		// Don't increment index - the array has shrunk and the next task is now at the current index
 	};
 
 	const handleAction = async () => {
