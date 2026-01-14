@@ -53,7 +53,7 @@ CREATE INDEX idx_tasks_actioned_at ON tasks(actioned_at);
 
 /hooks
   useTasks.ts          - Main task management hook
-  useDatabase.ts       - Database connection hook
+  useDatabase.tsx      - Database connection hook (contains JSX)
 
 /components
   TaskCard.tsx         - Swipeable task card for scanning
@@ -92,7 +92,7 @@ CREATE INDEX idx_tasks_actioned_at ON tasks(actioned_at);
    - `deleteTask(id)` - soft delete
 
 ### Phase 2: Core Hooks
-1. Create `hooks/useDatabase.ts`:
+1. Create `hooks/useDatabase.tsx`:
    - Initialize database on app start
    - Provide database instance via context
 2. Create `hooks/useTasks.ts`:
