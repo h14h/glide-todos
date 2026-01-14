@@ -1,13 +1,22 @@
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import * as Haptics from "expo-haptics";
 import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+	useAnimatedStyle,
+	useSharedValue,
+	withSequence,
+	withSpring,
+	withTiming,
+} from "react-native-reanimated";
 import Colors from "@/constants/Colors";
 import {
 	BorderRadius,
 	DarkShadows,
+	Dimensions,
 	Shadows,
 	Spacing,
 	SpringConfig,
+	Timing,
 	Typography,
 } from "@/constants/Design";
 
@@ -23,47 +32,80 @@ export function ActionCard({ text, onAction }: ActionCardProps) {
 	const colors = Colors[colorScheme ?? "light"];
 	const shadows = colorScheme === "dark" ? DarkShadows : Shadows;
 
-	const scale = useSharedValue(1);
+	const buttonScale = useSharedValue(1);
+	const cardScale = useSharedValue(1);
 
 	const handlePressIn = () => {
-		scale.value = withSpring(0.98, SpringConfig);
+		buttonScale.value = withSpring(0.96, SpringConfig.snappy);
 	};
 
 	const handlePressOut = () => {
-		scale.value = withSpring(1, SpringConfig);
+		buttonScale.value = withSpring(1, SpringConfig.default);
 	};
 
 	const handlePress = () => {
 		Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+		// Celebrate the action with a subtle pulse on the card
+		cardScale.value = withSequence(
+			withTiming(0.98, { duration: Timing.fast }),
+			withSpring(1, SpringConfig.bouncy)
+		);
 		onAction();
 	};
 
 	const animatedButtonStyle = useAnimatedStyle(() => {
 		return {
-			transform: [{ scale: scale.value }],
+			transform: [{ scale: buttonScale.value }],
+		};
+	});
+
+	const animatedCardStyle = useAnimatedStyle(() => {
+		return {
+			transform: [{ scale: cardScale.value }],
 		};
 	});
 
 	return (
 		<View style={styles.container}>
-			<View style={[styles.card, { backgroundColor: colors.cardSurface }, shadows.card]}>
-				<Text style={[styles.text, { color: colors.text }]}>{text}</Text>
-			</View>
+			{/* Task card with elevated styling */}
+			<Animated.View
+				style={[
+					styles.card,
+					{ backgroundColor: colors.cardSurface, borderColor: colors.border },
+					shadows.cardMedium,
+					animatedCardStyle,
+				]}
+			>
+				{/* Decorative accent bar */}
+				<View style={[styles.accentBar, { backgroundColor: colors.accent }]} />
 
+				<View style={styles.cardContent}>
+					<Text style={[styles.cardLabel, { color: colors.textSecondary }]}>
+						Ready to action
+					</Text>
+					<Text style={[styles.text, { color: colors.text }]}>{text}</Text>
+				</View>
+			</Animated.View>
+
+			{/* Primary action button */}
 			<AnimatedPressable
 				onPress={handlePress}
 				onPressIn={handlePressIn}
 				onPressOut={handlePressOut}
 				style={[
 					styles.button,
-					{ backgroundColor: colors.cardSurface, borderColor: colors.border },
-					shadows.card,
+					{ backgroundColor: colors.accent },
+					shadows.button,
 					animatedButtonStyle,
 				]}
 			>
-				<Text style={[styles.buttonText, { color: colors.text }]}>
-					Mark as Actioned
-				</Text>
+				<FontAwesome
+					name="check"
+					size={20}
+					color="#FFFFFF"
+					style={styles.buttonIcon}
+				/>
+				<Text style={styles.buttonText}>Mark as Actioned</Text>
 			</AnimatedPressable>
 		</View>
 	);
@@ -72,25 +114,45 @@ export function ActionCard({ text, onAction }: ActionCardProps) {
 const styles = StyleSheet.create({
 	container: {
 		width: "100%",
-		gap: Spacing.xl,
+		gap: Spacing.lg,
 	},
 	card: {
 		borderRadius: BorderRadius.card,
-		paddingVertical: Spacing.xl,
+		overflow: "hidden",
+		borderWidth: 1,
+	},
+	accentBar: {
+		height: 4,
+		width: "100%",
+	},
+	cardContent: {
+		paddingTop: Spacing.lg,
+		paddingBottom: Spacing.xl,
 		paddingHorizontal: Spacing.lg,
 	},
+	cardLabel: {
+		...Typography.caption,
+		textTransform: "uppercase",
+		letterSpacing: 1,
+		marginBottom: Spacing.sm,
+	},
 	text: {
-		...Typography.taskText,
+		...Typography.taskTextLarge,
 		textAlign: "center",
 	},
 	button: {
-		borderRadius: BorderRadius.button,
-		paddingVertical: Spacing.md,
-		paddingHorizontal: Spacing.lg,
-		borderWidth: 1,
+		flexDirection: "row",
 		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: BorderRadius.button,
+		height: Dimensions.buttonHeight,
+		gap: Spacing.sm,
+	},
+	buttonIcon: {
+		marginRight: Spacing.xs,
 	},
 	buttonText: {
 		...Typography.buttonLabel,
+		color: "#FFFFFF",
 	},
 });

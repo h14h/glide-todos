@@ -1,7 +1,14 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+	FadeIn,
+	FadeInDown,
+	FadeOut,
+	useAnimatedStyle,
+	useSharedValue,
+	withSpring,
+} from "react-native-reanimated";
 import { ActionCard } from "@/components/ActionCard";
 import { CreateTaskModal } from "@/components/CreateTaskModal";
 import { StartScanButton } from "@/components/StartScanButton";
@@ -14,11 +21,14 @@ import {
 	SafeArea,
 	Shadows,
 	Spacing,
+	SpringConfig,
 	Typography,
 } from "@/constants/Design";
 import { useDottedTasks, useTasks, useUndottedTasks } from "@/hooks/useTasks";
 
 type WorkflowState = "idle" | "scanning" | "actioning";
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export default function HomeScreen() {
 	const colorScheme = useColorScheme();
@@ -33,12 +43,11 @@ export default function HomeScreen() {
 	const [currentTaskIndex, setCurrentTaskIndex] = useState(0);
 	const [modalVisible, setModalVisible] = useState(false);
 
-	// Determine workflow state based on data
+	const fabScale = useSharedValue(1);
+
 	useEffect(() => {
 		if (workflowState === "scanning") {
-			// Stay in scanning mode until scan is complete
 			if (currentTaskIndex >= undottedTasks.length) {
-				// Scan complete, transition to actioning if there are dotted tasks
 				refreshDotted();
 				if (dottedTasks.length > 0) {
 					setWorkflowState("actioning");
@@ -48,13 +57,11 @@ export default function HomeScreen() {
 				}
 			}
 		} else if (workflowState === "actioning") {
-			// Stay in actioning mode until all dotted tasks are actioned
 			if (currentTaskIndex >= dottedTasks.length) {
 				setWorkflowState("idle");
 				refreshUndotted();
 			}
 		} else {
-			// IDLE state
 			if (dottedTasks.length > 0) {
 				setWorkflowState("actioning");
 				setCurrentTaskIndex(0);
@@ -68,19 +75,16 @@ export default function HomeScreen() {
 	};
 
 	const handleSwipeLeft = () => {
-		// Task has resistance, skip it
 		setCurrentTaskIndex((prev) => prev + 1);
 	};
 
 	const handleSwipeRight = async () => {
-		// Task has zero resistance, dot it
 		const task = undottedTasks[currentTaskIndex];
 		if (task) {
 			await dotTask(task.id);
 			await refreshUndotted();
 			await refreshDotted();
 		}
-		// Don't increment index - the array has shrunk and the next task is now at the current index
 	};
 
 	const handleAction = async () => {
@@ -97,6 +101,10 @@ export default function HomeScreen() {
 		await refreshUndotted();
 	};
 
+	const animatedFabStyle = useAnimatedStyle(() => ({
+		transform: [{ scale: fabScale.value }],
+	}));
+
 	const currentTask =
 		workflowState === "scanning"
 			? undottedTasks[currentTaskIndex]
@@ -104,24 +112,103 @@ export default function HomeScreen() {
 			? dottedTasks[currentTaskIndex]
 			: null;
 
+	// Get workflow status info
+	const getStatusInfo = () => {
+		if (workflowState === "scanning") {
+			const remaining = undottedTasks.length - currentTaskIndex;
+			return {
+				label: "Scanning",
+				detail: `${remaining} ${remaining === 1 ? "task" : "tasks"} remaining`,
+			};
+		}
+		if (workflowState === "actioning") {
+			const remaining = dottedTasks.length - currentTaskIndex;
+			return {
+				label: "Actioning",
+				detail: `${remaining} ${remaining === 1 ? "task" : "tasks"} to go`,
+			};
+		}
+		return null;
+	};
+
+	const statusInfo = getStatusInfo();
+
 	return (
 		<View style={[styles.container, { backgroundColor: colors.background }]}>
+			{/* Status indicator for active workflow */}
+			{statusInfo && (
+				<Animated.View
+					entering={FadeIn.duration(200)}
+					exiting={FadeOut.duration(150)}
+					style={[styles.statusBar, { backgroundColor: colors.accentSubtle }]}
+				>
+					<View style={[styles.statusDot, { backgroundColor: colors.accent }]} />
+					<Text style={[styles.statusLabel, { color: colors.accent }]}>
+						{statusInfo.label}
+					</Text>
+					<Text style={[styles.statusDetail, { color: colors.textSecondary }]}>
+						{statusInfo.detail}
+					</Text>
+				</Animated.View>
+			)}
+
 			<View style={styles.content}>
 				{workflowState === "idle" && (
 					<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.centered}>
-						<StartScanButton
-							onPress={handleStartScan}
-							taskCount={undottedTasks.length}
-						/>
-						{undottedTasks.length === 0 && (
+						{undottedTasks.length === 0 ? (
+							// Empty state - no tasks
 							<View style={styles.emptyState}>
-								<Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-									No tasks yet
-								</Text>
-								<Text style={[styles.emptySubtext, { color: colors.textSecondary }]}>
-									Tap the + button to add your first task
-								</Text>
+								<Animated.View
+									entering={FadeInDown.duration(400).delay(100)}
+									style={[styles.emptyIconContainer, { backgroundColor: colors.backgroundSubtle }]}
+								>
+									<FontAwesome
+										name="inbox"
+										size={Dimensions.emptyStateIconSize}
+										color={colors.border}
+									/>
+								</Animated.View>
+								<Animated.Text
+									entering={FadeInDown.duration(400).delay(200)}
+									style={[styles.emptyTitle, { color: colors.text }]}
+								>
+									Ready to get things done?
+								</Animated.Text>
+								<Animated.Text
+									entering={FadeInDown.duration(400).delay(300)}
+									style={[styles.emptySubtext, { color: colors.textSecondary }]}
+								>
+									Add your first task to start your{"\n"}Zero Resistance workflow
+								</Animated.Text>
+								<Animated.View
+									entering={FadeInDown.duration(400).delay(400)}
+								>
+									<AnimatedPressable
+										onPress={() => setModalVisible(true)}
+										onPressIn={() => {
+											fabScale.value = withSpring(0.96, SpringConfig.snappy);
+										}}
+										onPressOut={() => {
+											fabScale.value = withSpring(1, SpringConfig.default);
+										}}
+										style={[
+											styles.addFirstTaskButton,
+											{ backgroundColor: colors.accent },
+											shadows.button,
+											animatedFabStyle,
+										]}
+									>
+										<FontAwesome name="plus" size={16} color="#FFFFFF" />
+										<Text style={styles.addFirstTaskText}>Add Your First Task</Text>
+									</AnimatedPressable>
+								</Animated.View>
 							</View>
+						) : (
+							// Has tasks - show scan button
+							<StartScanButton
+								onPress={handleStartScan}
+								taskCount={undottedTasks.length}
+							/>
 						)}
 					</Animated.View>
 				)}
@@ -139,7 +226,7 @@ export default function HomeScreen() {
 							onSwipeRight={handleSwipeRight}
 						/>
 						<Text style={[styles.helpText, { color: colors.textSecondary }]}>
-							Swipe right for zero resistance • Swipe left to skip
+							Swipe right if ready • Swipe left to skip
 						</Text>
 					</Animated.View>
 				)}
@@ -156,21 +243,31 @@ export default function HomeScreen() {
 				)}
 			</View>
 
-			{/* Floating Action Button */}
-			<Pressable
-				style={[
-					styles.fab,
-					{ backgroundColor: colors.text },
-					shadows.fab,
-				]}
-				onPress={() => setModalVisible(true)}
-			>
-				<FontAwesome
-					name="plus"
-					size={Dimensions.fabIconSize}
-					color={colors.cardSurface}
-				/>
-			</Pressable>
+			{/* Floating Action Button - only show when not in empty state */}
+			{(undottedTasks.length > 0 || workflowState !== "idle") && (
+				<AnimatedPressable
+					entering={FadeIn.duration(200)}
+					style={[
+						styles.fab,
+						{ backgroundColor: colors.accent },
+						shadows.fab,
+						animatedFabStyle,
+					]}
+					onPress={() => setModalVisible(true)}
+					onPressIn={() => {
+						fabScale.value = withSpring(0.92, SpringConfig.snappy);
+					}}
+					onPressOut={() => {
+						fabScale.value = withSpring(1, SpringConfig.bouncy);
+					}}
+				>
+					<FontAwesome
+						name="plus"
+						size={Dimensions.fabIconSize}
+						color="#FFFFFF"
+					/>
+				</AnimatedPressable>
+			)}
 
 			<CreateTaskModal
 				visible={modalVisible}
@@ -185,11 +282,29 @@ const styles = StyleSheet.create({
 	container: {
 		flex: 1,
 	},
+	statusBar: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingHorizontal: SafeArea.horizontalPadding,
+		paddingVertical: Spacing.sm,
+		gap: Spacing.sm,
+	},
+	statusDot: {
+		width: 8,
+		height: 8,
+		borderRadius: BorderRadius.full,
+	},
+	statusLabel: {
+		...Typography.buttonLabelSmall,
+	},
+	statusDetail: {
+		...Typography.caption,
+	},
 	content: {
 		flex: 1,
 		justifyContent: "center",
 		alignItems: "center",
-		padding: Spacing.lg,
+		padding: SafeArea.horizontalPadding,
 	},
 	centered: {
 		width: "100%",
@@ -201,26 +316,49 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 	},
 	helpText: {
-		...Typography.body,
+		...Typography.caption,
 		marginTop: Spacing.lg,
 		textAlign: "center",
 	},
 	emptyState: {
-		marginTop: Spacing.xxl,
 		alignItems: "center",
+		paddingHorizontal: Spacing.lg,
 	},
-	emptyText: {
-		...Typography.heading,
+	emptyIconContainer: {
+		width: 120,
+		height: 120,
+		borderRadius: BorderRadius.full,
+		justifyContent: "center",
+		alignItems: "center",
+		marginBottom: Spacing.lg,
+	},
+	emptyTitle: {
+		...Typography.hero,
+		textAlign: "center",
 		marginBottom: Spacing.sm,
 	},
 	emptySubtext: {
 		...Typography.body,
 		textAlign: "center",
+		marginBottom: Spacing.xl,
+	},
+	addFirstTaskButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		paddingVertical: Spacing.md,
+		paddingHorizontal: Spacing.lg,
+		borderRadius: BorderRadius.button,
+		gap: Spacing.sm,
+	},
+	addFirstTaskText: {
+		...Typography.buttonLabel,
+		color: "#FFFFFF",
 	},
 	fab: {
 		position: "absolute",
 		bottom: SafeArea.bottomFab,
-		right: SafeArea.bottomFab,
+		right: SafeArea.horizontalPadding,
 		width: Dimensions.fab,
 		height: Dimensions.fab,
 		borderRadius: BorderRadius.fab,
